@@ -2,12 +2,12 @@ import { PackageSearch } from "lucide-react";
 import { TOKENS, FONTS, RADIUS } from "../tokens";
 import ProductCard from "./ProductCard";
 
-export default function ProductGrid({ produits, onOpen }) {
+export default function ProductGrid({ produits, onOpen, chargement }) {
   return (
     <main className="flex-1 w-full max-w-6xl mx-auto px-5 pb-20">
       <div className="flex items-center justify-between mb-4">
         <p className="text-xs" style={{ color: TOKENS.textMuted }}>
-          {produits.length} produit{produits.length > 1 ? "s" : ""}
+          {chargement ? "Chargement…" : `${produits.length} produit${produits.length > 1 ? "s" : ""}`}
         </p>
       </div>
 

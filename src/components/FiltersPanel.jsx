@@ -2,7 +2,9 @@ import { Flame, PackageCheck } from "lucide-react";
 import { TOKENS, FONTS, RADIUS, SHADOW } from "../tokens";
 
 export default function FiltersPanel({ prixMax, onPrixMax, enStockUniquement, onEnStock, promoUniquement, onPromo }) {
-  const progression = ((prixMax - 10) / (200 - 10)) * 100;
+  const PRIX_MIN = 10;
+  const PRIX_MAX = 2000;
+  const progression = ((prixMax - PRIX_MIN) / (PRIX_MAX - PRIX_MIN)) * 100;
 
   return (
     <div className="max-w-6xl mx-auto px-5 pb-5 animate-panel-in">
@@ -13,7 +15,7 @@ export default function FiltersPanel({ prixMax, onPrixMax, enStockUniquement, on
         <label className="flex items-center gap-3 text-sm" style={{ color: TOKENS.ink }}>
           <span className="font-medium">Prix max</span>
           <input
-            type="range" min="10" max="200" step="5"
+            type="range" min="10" max="2000" step="10"
             value={prixMax}
             onChange={(e) => onPrixMax(Number(e.target.value))}
             style={{ "--range-progress": `${progression}%`, width: "140px" }}

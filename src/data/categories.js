@@ -1,12 +1,17 @@
-// Reflète la collection MongoDB `categories`.
-// Quand l'API sera prête : remplacer par un fetch('/api/categories').
+// Cache partagé des catégories (collection MongoDB `categories`).
+// Alimenté au démarrage par chargerCategories() dans data/api.js, puis lu
+// par les composants via getNomCategorie() sans avoir à refaire un appel réseau.
 
-export const CATEGORIES = [
-  { id: "electronique", nom: "Électronique", sous: ["Audio", "Informatique", "Téléphonie", "Image & Son"] },
-  { id: "mode", nom: "Mode", sous: ["Hauts", "Bas", "Chaussures", "Accessoires"] },
-  { id: "maison", nom: "Maison", sous: ["Décoration", "Rangement", "Luminaire", "Textile"] },
-];
+let _categories = [];
+
+export function setCategories(liste) {
+  _categories = liste;
+}
+
+export function getCategories() {
+  return _categories;
+}
 
 export function getNomCategorie(id) {
-  return CATEGORIES.find((c) => c.id === id)?.nom ?? id;
+  return _categories.find((c) => c.id === id)?.nom ?? id;
 }

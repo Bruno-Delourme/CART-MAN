@@ -1,8 +1,7 @@
 import { Tag } from "lucide-react";
 import { TOKENS, FONTS, RADIUS } from "../tokens";
-import { CATEGORIES } from "../data/categories";
 
-export default function Header({ categorie, onChangeCategorie }) {
+export default function Header({ categorie, onChangeCategorie, categories = [] }) {
   return (
     <header
       className="sticky top-0 z-30 py-5 px-5"
@@ -33,7 +32,7 @@ export default function Header({ categorie, onChangeCategorie }) {
           onClick={() => onChangeCategorie(null)}
           label="Tout le magasin"
         />
-        {CATEGORIES.map((c) => (
+        {categories.map((c) => (
           <OngletCategorie
             key={c.id}
             actif={categorie === c.id}

@@ -1,15 +1,26 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { X, Package, MessageSquare, Sparkles } from "lucide-react";
 import { TOKENS, FONTS, RADIUS, SHADOW } from "../tokens";
 import { getNomCategorie } from "../data/categories";
-import { getProduitsSimilaires } from "../data/api";
+import { getProduitsSimilaires, getAvis } from "../data/api";
 import EtiquettePrix from "./ui/EtiquettePrix";
 import Etoiles from "./ui/Etoiles";
 import StockBadge from "./ui/StockBadge";
 import AttributsList from "./ui/AttributsList";
 
 export default function ProductDetail({ produit, onClose, onOpen }) {
-  const similaires = getProduitsSimilaires(produit);
+  const [similaires, setSimilaires] = useState([]);
+  const [avis, setAvis] = useState([]);
+
+  // Avis (requête 6) et produits similaires (requête 7) chargés depuis l'API.
+  useEffect(() => {
+    let annule = false;
+    getProduitsSimilaires(produit.id).then((r) => !annule && setSimilaires(r)).catch(() => {});
+    getAvis(produit.id).then((r) => !annule && setAvis(r)).catch(() => {});
+    return () => {
+      annule = true;
+    };
+  }, [produit.id]);
 
   useEffect(() => {
     const surEchap = (e) => e.key === "Escape" && onClose();
@@ -88,9 +99,9 @@ export default function ProductDetail({ produit, onClose, onOpen }) {
           <Separateur />
 
           <SectionTitre icon={<MessageSquare size={13} />}>
-            Avis clients ({produit.avis.length})
+            Avis clients ({avis.length})
           </SectionTitre>
-          <ListeAvis avis={produit.avis} />
+          <ListeAvis avis={avis} />
 
           {similaires.length > 0 && (
             <>
@@ -135,7 +146,7 @@ function ListeAvis({ avis }) {
   }
   return (
     <div className="space-y-3.5">
-      {[...avis].sort((a, b) => a.joursAvant - b.joursAvant).map((a) => (
+      {[...avis].sort((a, b) => new Date(b.date) - new Date(a.date)).map((a) => (
         <div key={a.id} className="text-sm pb-3.5" style={{ borderBottom: `1px solid ${TOKENS.border}` }}>
           <div className="flex items-center justify-between mb-0.5">
             <span style={{ color: TOKENS.ink }} className="font-medium">{a.utilisateur}</span>
