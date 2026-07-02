@@ -6,6 +6,7 @@
 // URL de l'API : variable VITE_API_URL (.env), sinon http://localhost:5000.
 
 import { setCategories } from "./categories";
+import { traduireCategorie, traduireSousCategorie, traduireProduit, motCleRecherche } from "./traductions";
 
 const API = import.meta.env.VITE_API_URL || "http://localhost:5000";
 
@@ -29,7 +30,7 @@ function estNouveau(dateAjout) {
 function adaptProduit(d) {
   return {
     id: d._id,
-    nom: d.nom,
+    nom: traduireProduit(d.nom),
     cat: d.categorie_id,
     prix: d.prix ?? 0,
     stock: d.stock ?? 0,
@@ -58,8 +59,8 @@ function adaptAvis(d) {
 export async function chargerCategories() {
   const cats = (await j("/api/categories")).map((c) => ({
     id: c._id,
-    nom: c.nom,
-    sous: c.sous_categories || [],
+    nom: traduireCategorie(c.nom),
+    sous: (c.sous_categories || []).map(traduireSousCategorie),
   }));
   setCategories(cats);
   return cats;
@@ -68,7 +69,7 @@ export async function chargerCategories() {
 // Requête 13 : sous-catégories d'une catégorie
 export async function getSousCategories(categorieId) {
   const d = await j(`/api/categories/${categorieId}/sous-categories`);
-  return d.sous_categories || [];
+  return (d.sous_categories || []).map(traduireSousCategorie);
 }
 
 // Requête 10 : produits d'une catégorie groupés par marque
@@ -140,7 +141,7 @@ export async function getProduits({
 }) {
   let chemin;
   if (recherche && recherche.trim()) {
-    chemin = `/api/recherche?q=${encodeURIComponent(recherche.trim())}`; // req. 5
+    chemin = `/api/recherche?q=${encodeURIComponent(motCleRecherche(recherche.trim()))}`; // req. 5
   } else if (categorie && (taille || couleur)) {
     return filtrerEtTrier(
       await getVetements({ categorieId: categorie, taille, couleur }), // req. 11

@@ -1,4 +1,5 @@
 import { TOKENS } from "../../tokens";
+import { traduireValeurAttribut } from "../../data/traductions";
 
 // Traduit les clés d'`attributs` (qui varient selon la catégorie, cf.
 // modèle NoSQL du projet) en libellés lisibles.
@@ -12,7 +13,7 @@ function formatValeur(cle, valeur) {
   if (cle === "garantie_mois") return `${valeur} mois`;
   if (cle === "autonomie_heures") return `${valeur} h`;
   if (cle === "poids_kg") return `${valeur} kg`;
-  return valeur;
+  return traduireValeurAttribut(valeur);
 }
 
 export default function AttributsList({ attributs }) {
