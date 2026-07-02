@@ -1,13 +1,17 @@
 // Point d'entrée UNIQUE pour toutes les lectures de données.
-// Les fonctions ci-dessous appellent l'API Flask (dossier ../api) qui interroge
-// MongoDB Atlas. Plus aucune donnée n'est codée en dur côté front.
+// Chaque fonction appelle un endpoint de l'API Flask (dossier ../api) qui
+// exécute l'une des 15 requêtes MongoDB du projet. Aucune donnée n'est codée
+// en dur côté front. Le numéro de requête est indiqué en commentaire.
 //
-// URL de l'API : variable d'environnement VITE_API_URL (voir .env), sinon
-// http://localhost:5000 par défaut.
+// URL de l'API : variable VITE_API_URL (.env), sinon http://localhost:5000.
 
 import { setCategories } from "./categories";
 
 const API = import.meta.env.VITE_API_URL || "http://localhost:5000";
+
+// Bornes du curseur de prix (doivent correspondre à FiltersPanel).
+export const PRIX_MIN_DEF = 10;
+export const PRIX_MAX_DEF = 2000;
 
 async function j(chemin) {
   const res = await fetch(`${API}${chemin}`);
@@ -18,8 +22,7 @@ async function j(chemin) {
 // --- Adaptateurs : document MongoDB -> forme attendue par les composants ---
 function estNouveau(dateAjout) {
   if (!dateAjout) return false;
-  const d = new Date(dateAjout);
-  const jours = (Date.now() - d.getTime()) / (1000 * 60 * 60 * 24);
+  const jours = (Date.now() - new Date(dateAjout).getTime()) / 86400000;
   return jours <= 45;
 }
 
@@ -27,12 +30,13 @@ function adaptProduit(d) {
   return {
     id: d._id,
     nom: d.nom,
-    cat: d.categorie_id, // identifiant de catégorie (référence)
+    cat: d.categorie_id,
     prix: d.prix ?? 0,
     stock: d.stock ?? 0,
     note_moyenne: d.note_moyenne ?? null,
     attributs: d.attributs || {},
     promo: (d.remise_pct ?? 0) > 0,
+    remise_pct: d.remise_pct ?? 0,
     nouveau: estNouveau(d.date_ajout),
     description: d.description,
     _dateAjout: d.date_ajout ? new Date(d.date_ajout).getTime() : 0,
@@ -50,8 +54,7 @@ function adaptAvis(d) {
   };
 }
 
-// --- Catégories (requête utilitaire) ---
-// Alimente le cache partagé (data/categories.js) pour getNomCategorie().
+// --- Catégories (utilitaire) : alimente le cache pour getNomCategorie() ---
 export async function chargerCategories() {
   const cats = (await j("/api/categories")).map((c) => ({
     id: c._id,
@@ -62,6 +65,48 @@ export async function chargerCategories() {
   return cats;
 }
 
+// Requête 13 : sous-catégories d'une catégorie
+export async function getSousCategories(categorieId) {
+  const d = await j(`/api/categories/${categorieId}/sous-categories`);
+  return d.sous_categories || [];
+}
+
+// Requête 10 : produits d'une catégorie groupés par marque
+export async function getMarques(categorieId) {
+  return j(`/api/produits/marques?categorie_id=${categorieId}`);
+}
+
+// Requête 11 : vêtements filtrés par taille et couleur
+export async function getVetements({ categorieId, taille, couleur }) {
+  const p = new URLSearchParams();
+  if (categorieId) p.set("categorie_id", categorieId);
+  if (taille) p.set("taille", taille);
+  if (couleur) p.set("couleur", couleur);
+  return (await j(`/api/produits/vetements?${p}`)).map(adaptProduit);
+}
+
+// Requête 4 : stock d'un produit (vérification avant achat)
+export async function getStock(produitId) {
+  const d = await j(`/api/produits/${produitId}/stock`);
+  return d.stock;
+}
+
+// Requête 12 : note moyenne seule d'un produit
+export async function getNoteMoyenne(produitId) {
+  const d = await j(`/api/produits/${produitId}/note-moyenne`);
+  return d.note_moyenne;
+}
+
+// Requête 6 : avis d'un produit (triés du plus récent au plus ancien par l'API)
+export async function getAvis(produitId) {
+  return (await j(`/api/produits/${produitId}/avis`)).map(adaptAvis);
+}
+
+// Requête 7 : produits similaires (même catégorie, produit courant exclu)
+export async function getProduitsSimilaires(produitId, limite = 3) {
+  return (await j(`/api/produits/${produitId}/similaires?limite=${limite}`)).map(adaptProduit);
+}
+
 const TRIEURS = {
   prix_asc: (a, b) => a.prix - b.prix,
   prix_desc: (a, b) => b.prix - a.prix,
@@ -70,24 +115,44 @@ const TRIEURS = {
   populaire: (a, b) => b._nbAvis - a._nbAvis,
 };
 
-// Requêtes 1, 2, 3, 5, 8, 9, 14, 15 selon le contexte (recherche / catégorie / tri).
-// Les filtres interactifs (prix max, stock, promo) sont appliqués côté client
-// sur le lot renvoyé par l'API.
+// Catalogue principal. Selon les contrôles actifs, appelle la requête la plus
+// adaptée, puis affine côté client (stock, promo, marque) et trie.
+//   - recherche ............ req. 5
+//   - catégorie + taille/couleur .. req. 11
+//   - catégorie ............ req. 1
+//   - fourchette min & max .. req. 3
+//   - seuil (max abaissé) ... req. 9
+//   - tri mieux notés ...... req. 2
+//   - tri populaires ....... req. 14
+//   - tri nouveautés ....... req. 8
+//   - tri prix (défaut) .... req. 15
 export async function getProduits({
   recherche,
   categorie,
-  prixMin = 0,
-  prixMax = Infinity,
+  prixMin = PRIX_MIN_DEF,
+  prixMax = PRIX_MAX_DEF,
   enStockUniquement,
   promoUniquement,
+  marque,
+  taille,
+  couleur,
   tri,
 }) {
   let chemin;
   if (recherche && recherche.trim()) {
     chemin = `/api/recherche?q=${encodeURIComponent(recherche.trim())}`; // req. 5
+  } else if (categorie && (taille || couleur)) {
+    return filtrerEtTrier(
+      await getVetements({ categorieId: categorie, taille, couleur }), // req. 11
+      { prixMin, prixMax, enStockUniquement, promoUniquement, marque, tri }
+    );
   } else if (categorie) {
     const sens = tri === "prix_desc" ? "desc" : "asc";
     chemin = `/api/produits/categorie/${categorie}?tri=${sens}`; // req. 1
+  } else if (prixMin > PRIX_MIN_DEF && prixMax < PRIX_MAX_DEF) {
+    chemin = `/api/produits/fourchette-prix?min=${prixMin}&max=${prixMax}`; // req. 3
+  } else if (prixMax < PRIX_MAX_DEF) {
+    chemin = `/api/produits/promotions?seuil=${prixMax}`; // req. 9
   } else if (tri === "note_desc") {
     chemin = `/api/produits/mieux-notes?limite=200`; // req. 2
   } else if (tri === "populaire") {
@@ -99,33 +164,18 @@ export async function getProduits({
     chemin = `/api/produits?tri=${t}&limite=200`; // req. 15
   }
 
-  let res = (await j(chemin)).map(adaptProduit);
+  const brut = (await j(chemin)).map(adaptProduit);
+  return filtrerEtTrier(brut, { prixMin, prixMax, enStockUniquement, promoUniquement, marque, tri });
+}
 
-  res = res.filter((p) => {
+function filtrerEtTrier(liste, { prixMin, prixMax, enStockUniquement, promoUniquement, marque, tri }) {
+  let res = liste.filter((p) => {
     if (p.prix < prixMin || p.prix > prixMax) return false;
     if (enStockUniquement && p.stock <= 0) return false;
     if (promoUniquement && !p.promo) return false;
+    if (marque && p.attributs.marque !== marque) return false;
     return true;
   });
-
   if (TRIEURS[tri]) res = [...res].sort(TRIEURS[tri]);
   return res;
-}
-
-// Requête 7 : produits similaires (même catégorie, produit courant exclu)
-export async function getProduitsSimilaires(produitId, limite = 3) {
-  const res = await j(`/api/produits/${produitId}/similaires?limite=${limite}`);
-  return res.map(adaptProduit);
-}
-
-// Requête 6 : avis d'un produit (déjà triés du plus récent au plus ancien par l'API)
-export async function getAvis(produitId) {
-  const res = await j(`/api/produits/${produitId}/avis`);
-  return res.map(adaptAvis);
-}
-
-// Requête 12 : note moyenne seule d'un produit
-export async function getNoteMoyenne(produitId) {
-  const d = await j(`/api/produits/${produitId}/note-moyenne`);
-  return d.note_moyenne;
 }

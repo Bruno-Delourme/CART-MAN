@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { X, Package, MessageSquare, Sparkles } from "lucide-react";
 import { TOKENS, FONTS, RADIUS, SHADOW } from "../tokens";
 import { getNomCategorie } from "../data/categories";
-import { getProduitsSimilaires, getAvis } from "../data/api";
+import { getProduitsSimilaires, getAvis, getStock, getNoteMoyenne } from "../data/api";
 import EtiquettePrix from "./ui/EtiquettePrix";
 import Etoiles from "./ui/Etoiles";
 import StockBadge from "./ui/StockBadge";
@@ -11,12 +11,19 @@ import AttributsList from "./ui/AttributsList";
 export default function ProductDetail({ produit, onClose, onOpen }) {
   const [similaires, setSimilaires] = useState([]);
   const [avis, setAvis] = useState([]);
+  const [stock, setStock] = useState(produit.stock);
+  const [note, setNote] = useState(produit.note_moyenne);
 
-  // Avis (requête 6) et produits similaires (requête 7) chargés depuis l'API.
+  // Chargés depuis l'API à l'ouverture de la fiche :
+  //  - avis (req. 6), similaires (req. 7), stock à jour (req. 4), note moyenne (req. 12)
   useEffect(() => {
     let annule = false;
+    setStock(produit.stock);
+    setNote(produit.note_moyenne);
     getProduitsSimilaires(produit.id).then((r) => !annule && setSimilaires(r)).catch(() => {});
     getAvis(produit.id).then((r) => !annule && setAvis(r)).catch(() => {});
+    getStock(produit.id).then((s) => !annule && s != null && setStock(s)).catch(() => {});
+    getNoteMoyenne(produit.id).then((n) => !annule && setNote(n)).catch(() => {});
     return () => {
       annule = true;
     };
@@ -86,10 +93,10 @@ export default function ProductDetail({ produit, onClose, onOpen }) {
 
           <div className="flex items-center justify-between mb-4">
             <EtiquettePrix prix={produit.prix} promo={produit.promo} />
-            <Etoiles note={produit.note_moyenne} taille={16} />
+            <Etoiles note={note} taille={16} />
           </div>
 
-          <StockBadge stock={produit.stock} />
+          <StockBadge stock={stock} />
 
           <Separateur />
 
